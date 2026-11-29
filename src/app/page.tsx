@@ -1,4 +1,5 @@
 import Link from "next/link";
+import RecentIssues from "@/components/recent-issues";
 
 export default function Home() {
   return (
@@ -38,21 +39,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="border-t border-zinc-200 py-10 sm:py-12 dark:border-zinc-800">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight">Recent Issues</h2>
-              <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                Stay up to date with what’s happening around campus.
-              </p>
-            </div>
-          </div>
-          <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white/60 px-6 py-10 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Recent reports will appear here.
-            </p>
-          </div>
-        </section>
+        <RecentIssues />
       </main>
     </div>
   );
