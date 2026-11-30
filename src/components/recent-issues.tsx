@@ -5,7 +5,14 @@ import { supabase, type Database } from "@/lib/supabase";
 
 type RecentIssue = Pick<
   Database["public"]["Tables"]["issues"]["Row"],
-  "id" | "title" | "location" | "category" | "severity" | "created_at"
+  | "id"
+  | "title"
+  | "location"
+  | "category"
+  | "severity"
+  | "public_summary"
+  | "urgency_reason"
+  | "created_at"
 >;
 
 function formatSubmissionDate(value: string): string {
@@ -36,7 +43,9 @@ export default function RecentIssues() {
         const { data, error } = await supabase
           .schema("public")
           .from("issues")
-          .select("id, title, location, category, severity, created_at")
+          .select(
+            "id, title, location, category, severity, public_summary, urgency_reason, created_at",
+          )
           .order("created_at", { ascending: false });
 
         if (!isCurrent) return;
@@ -108,10 +117,38 @@ export default function RecentIssues() {
             >
               <div className="flex items-start justify-between gap-4">
                 <h3 className="font-semibold">{issue.title}</h3>
-                <span className="shrink-0 rounded-full bg-teal-100 px-2.5 py-1 text-xs font-medium text-teal-900 dark:bg-teal-950 dark:text-teal-200">
-                  {issue.severity}
-                </span>
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                  <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                    {issue.category}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                      issue.severity === "Critical" || issue.severity === "High"
+                        ? "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200"
+                        : "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200"
+                    }`}
+                  >
+                    {issue.severity}
+                  </span>
+                </div>
               </div>
+              {issue.public_summary && (
+                <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-300">
+                  {issue.public_summary}
+                </p>
+              )}
+              {issue.urgency_reason &&
+                issue.urgency_reason !== "AI analysis unavailable" && (
+                  <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-400">
+                    <span className="font-medium">Urgency:</span>{" "}
+                    {issue.urgency_reason}
+                  </p>
+                )}
+              {issue.urgency_reason === "AI analysis unavailable" && (
+                <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+                  AI analysis unavailable; this report uses preliminary defaults.
+                </p>
+              )}
               <dl className="mt-4 grid gap-3 text-sm">
                 <div>
                   <dt className="text-zinc-500 dark:text-zinc-400">Location</dt>

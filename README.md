@@ -28,6 +28,25 @@ node scripts/check-supabase.mjs
 
 The diagnostic checks a read-only query against `public.issues`. It reports the result and safe error codes without logging the project URL or API key.
 
+## AI issue triage
+
+Configure these server environment variables:
+
+- `GROQ_API_KEY` — Groq Cloud API key. Keep it server-side; do not use a `NEXT_PUBLIC_` prefix.
+- `GROQ_MODEL` — optional Groq model name. Defaults to `openai/gpt-oss-20b`.
+
+Report submission runs triage on the server using Groq Cloud's OpenAI-compatible chat completions API in JSON mode, validates the response with Zod, and saves through the Supabase anon key, so existing grants and row-level security policies remain in force. If Groq is unavailable or returns invalid data, the report is saved with `Uncategorized`, `Medium`, `AI analysis unavailable`, and a null public summary. Database insertion failures are shown as submission errors rather than success.
+
+To test Groq independently of Supabase, run `node scripts/test-groq.mjs` from the project root. The script loads `.env.local` and does not print the API key.
+
+The existing typed `public.issues` schema includes `title`, `description`, `location`, `category`, `severity`, `public_summary`, `urgency_reason`, `status`, and `created_at`; no migration was added. Verify those columns and anon `INSERT` grants/RLS policies in the target Supabase project before deployment.
+
+Run the triage validation and persistence tests with:
+
+```bash
+npm test
+```
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

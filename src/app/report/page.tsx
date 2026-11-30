@@ -2,7 +2,32 @@
 
 import Link from "next/link";
 import { type FormEvent, useRef, useState } from "react";
-import { supabase } from "@/lib/supabase";
+
+type SubmissionResult = {
+  aiAnalysisAvailable: boolean;
+  triage: {
+    category: string;
+    severity: string;
+    urgency_reason: string;
+    public_summary: string | null;
+  };
+};
+
+function isSubmissionResult(value: unknown): value is SubmissionResult {
+  if (typeof value !== "object" || value === null) return false;
+  const result = value as Partial<SubmissionResult>;
+  const triage = result.triage;
+
+  return (
+    typeof result.aiAnalysisAvailable === "boolean" &&
+    typeof triage === "object" &&
+    triage !== null &&
+    typeof triage.category === "string" &&
+    typeof triage.severity === "string" &&
+    typeof triage.urgency_reason === "string" &&
+    (typeof triage.public_summary === "string" || triage.public_summary === null)
+  );
+}
 
 const campusAreas = [
   "Main Gate",
@@ -17,7 +42,8 @@ const campusAreas = [
 export default function ReportPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const [submissionResult, setSubmissionResult] =
+    useState<SubmissionResult | null>(null);
   const isSubmittingRef = useRef(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -35,40 +61,46 @@ export default function ReportPage() {
 
     if (!title || !description || !campusArea) {
       setErrorMessage("Enter a title and description, and select a campus area.");
-      setSuccessMessage("");
+      setSubmissionResult(null);
       return;
     }
 
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setErrorMessage("");
-    setSuccessMessage("");
+    setSubmissionResult(null);
 
     try {
       const location = specificLocation
         ? `${campusArea} - ${specificLocation}`
         : campusArea;
-      const { error } = await supabase
-        .schema("public")
-        .from("issues")
-        .insert({
-          title,
-          description,
-          location,
-          category: "Uncategorized",
-          severity: "Medium",
-          status: "Open",
-          public_summary: null,
-          urgency_reason: null,
-        });
+      const response = await fetch("/api/issues", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description, location }),
+      });
+      const result: unknown = await response.json();
 
-      if (error) {
-        setErrorMessage(`Issue could not be submitted: ${error.message}`);
+      if (!response.ok) {
+        const errorMessage =
+          typeof result === "object" &&
+          result !== null &&
+          "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "We couldn't save your report. Please try again.";
+        setErrorMessage(
+          errorMessage,
+        );
         return;
       }
 
+      if (!isSubmissionResult(result)) {
+        throw new Error("The server returned an invalid response.");
+      }
+
       form.reset();
-      setSuccessMessage("Issue submitted successfully. Thank you for your report.");
+      setSubmissionResult(result);
     } catch (error) {
       const details =
         error instanceof Error ? error.message : "An unexpected error occurred.";
@@ -114,12 +146,40 @@ export default function ReportPage() {
               {errorMessage}
             </p>
           )}
-          {successMessage && (
+          {isSubmitting && (
             <p
               role="status"
               className="rounded-lg border border-teal-300 bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200"
             >
-              {successMessage}
+              Analyzing your report and submitting it...
+            </p>
+          )}
+          {submissionResult && (
+            <p
+              role="status"
+              className={`rounded-lg border px-4 py-3 text-sm ${
+                submissionResult.aiAnalysisAvailable
+                  ? "border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200"
+                  : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
+              }`}
+            >
+              <span className="font-semibold">
+                {submissionResult.aiAnalysisAvailable
+                  ? "Issue submitted successfully."
+                  : "Issue submitted; AI analysis was unavailable."}
+              </span>
+              <span className="mt-2 block">
+                {submissionResult.triage.category} ·{" "}
+                {submissionResult.triage.severity}
+              </span>
+              {submissionResult.triage.public_summary && (
+                <span className="mt-2 block">
+                  {submissionResult.triage.public_summary}
+                </span>
+              )}
+              <span className="mt-2 block">
+                {submissionResult.triage.urgency_reason}
+              </span>
             </p>
           )}
 
@@ -132,6 +192,7 @@ export default function ReportPage() {
               name="title"
               type="text"
               required
+              maxLength={120}
               className="min-h-12 w-full rounded-lg border border-zinc-300 bg-white px-4 text-base outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-teal-400 dark:focus:ring-teal-400/20"
               placeholder="Briefly describe the issue"
             />
@@ -146,6 +207,7 @@ export default function ReportPage() {
               name="description"
               required
               rows={5}
+              maxLength={3000}
               className="w-full resize-y rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-teal-400 dark:focus:ring-teal-400/20"
               placeholder="Tell us what happened and any helpful details"
             />
@@ -182,6 +244,7 @@ export default function ReportPage() {
               id="specificLocation"
               name="specificLocation"
               type="text"
+              maxLength={160}
               className="min-h-12 w-full rounded-lg border border-zinc-300 bg-white px-4 text-base outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-teal-400 dark:focus:ring-teal-400/20"
               placeholder="e.g. Room 204 or near the east entrance"
             />
@@ -205,7 +268,7 @@ export default function ReportPage() {
             disabled={isSubmitting}
             className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-teal-700 px-6 text-base font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-teal-500 dark:text-zinc-950 dark:hover:bg-teal-400 sm:w-auto"
           >
-            {isSubmitting ? "Submitting..." : "Submit Issue"}
+            {isSubmitting ? "Analyzing & submitting..." : "Submit Issue"}
           </button>
         </form>
       </div>
